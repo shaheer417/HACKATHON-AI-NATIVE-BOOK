@@ -1,0 +1,82 @@
+openapi: 3.0.0
+info:
+  title: RAG Chatbot API
+  version: 1.0.0
+  description: API for the Retrieval-Augmented Generation (RAG) chatbot backend.
+
+paths:
+  /api/chat:
+    post:
+      summary: Get an AI-powered answer from the RAG chatbot.
+      description: Accepts a user query, retrieves relevant context from the book, and generates an AI-powered answer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  description: The user's question or prompt.
+                session_id:
+                  type: string
+                  description: Optional ID for the chat session.
+                context_text:
+                  type: string
+                  description: Optional user-selected text for focused questions.
+              required:
+                - query
+      responses:
+        '200':
+          description: Successful response with the AI's answer and sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  answer:
+                    type: string
+                    description: The AI-generated answer.
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      description: Metadata from retrieved documents (e.g., source file, chunk number).
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    type: string
+                    description: Error message.
+  /api/index:
+    post:
+      summary: Trigger re-indexing of book content.
+      description: Triggers the re-indexing of the book's content. It reads all markdown files, chunks them, creates embeddings, and stores them in Qdrant.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+      responses:
+        '200':
+          description: Indexing process initiated successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    description: Status of the indexing process (e.g., 'Indexing complete').
+                  files_indexed:
+                    type: integer
+                    description: Number of files processed during indexing.
+                  vectors_added:
+                    type: integer
+                    description: Number of vectors added to the Qdrant database.

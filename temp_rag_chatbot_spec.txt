@@ -1,0 +1,113 @@
+1. Component Definition
+# =======================
+component_name: "RAG_Chatbot"
+description: "A comprehensive Retrieval-Augmented Generation (RAG) chatbot to be embedded within the Docusaurus site. It consists of a FastAPI backend for the core logic and a React frontend component for the user interface."
+
+# 2. Technologies & Dependencies
+# ==============================
+# - Backend:
+#   - Framework: FastAPI
+#   - Vector DB Client: qdrant-client
+#   - Relational DB Client: psycopg2-binary, sqlalchemy
+#   - LLM SDK: openai
+#   - Text Processing: langchain (for text splitting)
+#   - Environment Vars: python-dotenv
+# - Frontend:
+#   - Framework: React (integrated into Docusaurus)
+#   - HTTP Client: axios or fetch API
+
+# 3. Backend Specification (FastAPI)
+# ==================================
+
+# 3.1. API Endpoints
+# ------------------
+api_spec:
+  - endpoint: "/api/chat"
+    method: "POST"
+    description: "Accepts a user query, retrieves relevant context from the book, and generates an AI-powered answer."
+    request_body:
+      schema:
+        query: "string"
+        session_id: "string (optional)"
+        context_text: "string (optional, for questions about user-selected text)"
+    success_response:
+      status_code: 200
+      schema:
+        answer: "string"
+        sources: "array of objects (metadata from retrieved documents)"
+    error_response:
+      status_code: 500
+      schema:
+        detail: "Error message"
+
+  - endpoint: "/api/index"
+    method: "POST"
+    description: "Triggers the re-indexing of the book's content. It reads all markdown files, chunks them, creates embeddings, and stores them in Qdrant."
+    request_body: {}
+    success_response:
+      status_code: 200
+      schema:
+        status: "string (e.g., 'Indexing complete')"
+        files_indexed: "integer"
+        vectors_added: "integer"
+
+# 3.2. Backend Logic
+# ------------------
+backend_logic:
+  - on_startup:
+    - "Load all required environment variables (OpenAI API Key, Qdrant URL, Qdrant API Key, Neon DB Connection String)."
+    - "Initialize clients for OpenAI, Qdrant, and Neon Postgres."
+  - indexing_pipeline ("/api/index"):
+    - "Scan the `../docs` directory recursively for all `.md` files."
+    - "For each file, load its content."
+    - "Use a text splitter (e.g., LangChain's RecursiveCharacterTextSplitter) to break the content into semantic chunks of ~500 characters."
+    - "Use the OpenAI `text-embedding-3-small` model to create a vector embedding for each chunk."
+    - "Upsert each vector into a Qdrant collection named 'docusaurus_book', including metadata: `source_file` and `chunk_number`."
+  - chat_pipeline ("/api/chat"):
+    - "Receive the user's `query` and optional `context_text`."
+    - "If `context_text` exists, prepend it to the query for a more focused search."
+    - "Create an embedding for the incoming query.""
+    - "Perform a similarity search against the 'docusaurus_book' Qdrant collection to retrieve the top 3 most relevant chunks."
+    - "Construct a detailed prompt for the LLM (e.g., `gpt-4o`) that includes the user's query and the retrieved chunks as context."
+    - "Send the prompt to the OpenAI API to generate a response."
+    - "Store the conversation (query, response, session_id) in the Neon Postgres database."
+    - "Return the final answer and source metadata to the frontend."
+
+# 3.3. Database Models
+# --------------------
+data_models:
+  - database: "Neon (Postgres)"
+    table_name: "chat_history"
+    columns:
+      - "id: UUID (Primary Key)"
+      - "session_id: STRING"
+      - "user_query: TEXT"
+      - "bot_response: TEXT"
+      - "created_at: TIMESTAMP"
+
+# 4. Frontend Specification (React Component)
+# ===========================================
+
+# 4.1. UI/UX Design
+# -----------------
+ui_ux_spec:
+  - "The chatbot will be triggered by a floating action button (FAB) fixed to the bottom-right of the screen."
+  - "Clicking the FAB opens a chat window, which is a modal or a sliding pane."
+  - "The chat window displays the conversation history, with user and bot messages styled differently."
+  - "It includes a text input field for the user's query and a send button."
+  - "A loading indicator should be displayed while waiting for the backend to respond."
+  - "**Selected Text Feature**: When a user highlights text in the book, a small button reading 'Ask about this' should appear near the selection. Clicking it will open the chat and pass the selected text to the `context_text` field in the API call."
+
+# 4.2. State Management
+# ---------------------
+state_management:
+  - "is_open (boolean): Controls the visibility of the chat window."
+  - "messages (array): Stores the history of the current conversation. e.g., `[{sender: 'user', text: '...'}, {sender: 'bot', text: '...'}]`"
+  - "is_loading (boolean): Toggles the loading indicator."
+
+# 5. Master Task for Generation
+# =============================
+# - **Task**: Generate all the necessary files to implement the `RAG_Chatbot` as defined in this specification.
+# - **Backend**: Create a FastAPI application directory with a `main.py` file containing the API endpoints and logic. Also, include a `requirements.txt` file.
+# - **Frontend**: Create a new React component (`RAGChatbot.js`) and its corresponding CSS file (`RAGChatbot.css`) within the Docusaurus `src/theme` directory. This component should be "swizzled" or otherwise integrated to appear on all pages.
+# - **Configuration**: Generate a `.env.example` file listing all the required environment variables.
